@@ -1,0 +1,56 @@
+
+name: Inspect IELTS Website
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Inspect IELTS page
+        run: |
+          cat > inspect.py <<'PY'
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(viewport={"width": 1365, "height": 900})
+              page.goto(
+                  "https://ieltsregistration.britishcouncil.org/ors/find-test",
+                  wait_until="domcontentloaded",
+                  timeout=90000
+              )
+              page.wait_for_timeout(20000)
+
+              print("PAGE TITLE:", page.title())
+              print("PAGE URL:", page.url)
+
+              for i, frame in enumerate(page.frames):
+                  print(f"\n--- FRAME {i}: {frame.url} ---")
+                  try:
+                      print(frame.locator("body").inner_text(timeout=10000)[:10000])
+                  except Exception as e:
+                      print("Could not read frame:", e)
+
+              page.screenshot(path="ielts-page.png", full_page=True)
+              browser.close()
+          PY
+
+          python inspect.py
+
+      - name: Save screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ielts-page-inspection
+          path: ielts-page.png
